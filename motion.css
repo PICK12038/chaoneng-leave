@@ -1,0 +1,156 @@
+/* ============================================================
+   动效层 · 高容错实现
+   遵循 8 条容错铁律：
+     1. 只动 transform / opacity（阴影、颜色过渡除外，不引起重排）
+     2. 尊重 prefers-reduced-motion
+     3. 关动画时重置 fill-mode，避免冻结在透明态
+     4. 不用 display:none 做进出场
+     5. JS 不支持时内容默认可见（fail-safe）
+     6. UI 动效 120–320ms
+     7. 少量元素用 will-change
+     8. 触屏去掉 hover 位移
+   ============================================================ */
+
+:root {
+  --dur: 240ms;
+  --dur-fast: 160ms;
+  --ease: cubic-bezier(.2, .7, .3, 1);
+  --ease-spring: cubic-bezier(.34, 1.4, .64, 1);
+}
+
+/* ---------- 铁律 2 & 3：全局动效守卫 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    animation-fill-mode: initial !important;
+    scroll-behavior: auto !important;
+  }
+}
+/* 用户手动关动效（设置里的开关） */
+html.no-motion *, html.no-motion *::before, html.no-motion *::after {
+  animation-duration: .01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .01ms !important;
+  animation-fill-mode: initial !important;
+}
+
+/* ---------- 铁律 4：进出场用 opacity+visibility，不用 display ---------- */
+.fx-enter { opacity: 1; visibility: visible; transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease); }
+.fx-leave { opacity: 0; visibility: hidden; transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); pointer-events: none; }
+/* 铁律 5：JS 不执行时这条 class 不会被加上，内容始终可见 */
+
+/* ---------- 表格行错峰淡入 ---------- */
+@keyframes fxRowIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.fx-row-in > tr {
+  animation: fxRowIn 300ms var(--ease) both;
+}
+/* 只让前 14 行错峰，后面直接出现，避免长列表拖沓 */
+.fx-row-in > tr:nth-child(n+15) { animation: none; }
+.fx-row-in > tr:nth-child(1) { animation-delay: 0ms; }
+.fx-row-in > tr:nth-child(2) { animation-delay: 18ms; }
+.fx-row-in > tr:nth-child(3) { animation-delay: 36ms; }
+.fx-row-in > tr:nth-child(4) { animation-delay: 54ms; }
+.fx-row-in > tr:nth-child(5) { animation-delay: 72ms; }
+.fx-row-in > tr:nth-child(6) { animation-delay: 90ms; }
+.fx-row-in > tr:nth-child(7) { animation-delay: 108ms; }
+.fx-row-in > tr:nth-child(8) { animation-delay: 126ms; }
+.fx-row-in > tr:nth-child(9) { animation-delay: 144ms; }
+.fx-row-in > tr:nth-child(10) { animation-delay: 162ms; }
+.fx-row-in > tr:nth-child(11) { animation-delay: 180ms; }
+.fx-row-in > tr:nth-child(12) { animation-delay: 198ms; }
+
+/* ---------- 按钮微交互（铁律 8：触屏无位移） ---------- */
+.btn, .icon-btn, .chip, .segment button, .mini, .mini-chk, .hs, .wkb-nav {
+  transition: transform var(--dur-fast) var(--ease),
+              box-shadow var(--dur-fast) var(--ease),
+              background-color var(--dur-fast) var(--ease),
+              border-color var(--dur-fast) var(--ease),
+              color var(--dur-fast) var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn:hover, .icon-btn:hover { transform: translateY(-1px); }
+  .btn:active, .icon-btn:active { transform: translateY(0) scale(.985); }
+  .mini:hover, .mini-chk:hover { transform: scale(1.12); }
+  .mini:active, .mini-chk:active { transform: scale(.94); }
+  .hs:hover { transform: translateY(-1px); }
+}
+/* 键盘可达：统一的聚焦描边 */
+.btn:focus-visible, .icon-btn:focus-visible, .chip:focus-visible,
+.segment button:focus-visible, .mini:focus-visible, .mini-chk:focus-visible,
+.hs:focus-visible, .wkb-nav:focus-visible, .nav-item:focus-visible {
+  outline: 2px solid #6366f1;
+  outline-offset: 2px;
+}
+
+/* ---------- 核对勾选：绿色脉冲（点一下有反馈） ---------- */
+@keyframes fxCheckPop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
+.mini-chk.ok { animation: fxCheckPop 320ms var(--ease-spring); }
+/* 姓名列变绿时柔和过渡，不突兀 */
+td.name-checked {
+  transition: background-color 220ms var(--ease);
+}
+
+/* ---------- 顶部统计数字 ---------- */
+.hs b { transition: color var(--dur) var(--ease); display: inline-block; }
+/* 数字变化时轻微跳动 */
+@keyframes fxNumBump {
+  0% { transform: translateY(0); }
+  35% { transform: translateY(-3px); }
+  100% { transform: translateY(0); }
+}
+.hs b.bump { animation: fxNumBump 300ms var(--ease); }
+
+/* ---------- Toast 滑入（铁律 6：260ms） ---------- */
+@keyframes fxToastIn {
+  from { opacity: 0; transform: translate(-50%, 12px) scale(.96); }
+  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+}
+.toasts .toast {
+  animation: fxToastIn 260ms var(--ease) both;
+}
+/* 已有的 rise 动画让位给新的，避免冲突 */
+.toasts .toast { --x: 0; }
+
+/* ---------- 骨架屏微光（首屏加载） ---------- */
+@keyframes fxShimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: 0 0; }
+}
+.fx-skeleton {
+  background: linear-gradient(90deg, #eef0f4 25%, #f7f8fb 37%, #eef0f4 63%);
+  background-size: 400% 100%;
+  animation: fxShimmer 1.2s linear infinite;
+  border-radius: 6px;
+}
+/* 铁律 3：减少动效时改用纯色，不冻结成透明 */
+@media (prefers-reduced-motion: reduce) {
+  .fx-skeleton { animation: none; background: #eef0f4; }
+}
+
+/* ---------- 视图切换：内容淡入 ---------- */
+@keyframes fxViewIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.view.fx-view-in { animation: fxViewIn 260ms var(--ease) both; }
+
+/* ---------- 进度条增长动画 ---------- */
+.hb-prog .bar i, .hero-progress .bar i {
+  transition: width 420ms var(--ease);
+}
+
+/* ---------- 读取中：呼吸点（比旋转更安静） ---------- */
+@keyframes fxBreath {
+  0%, 100% { opacity: .35; }
+  50% { opacity: 1; }
+}
+.fx-breath { animation: fxBreath 1.4s ease-in-out infinite; }
