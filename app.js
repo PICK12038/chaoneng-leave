@@ -1402,9 +1402,6 @@ function renderSettings() {
           <button type="button" data-action="toggleMotion" class="${motionOff() ? 'on' : ''}">关闭</button>
         </div>
       </div>
-      <div class="field"><label>开场动画<span class="sub">每天首次打开自动播放，可在这里重新看一次</span></label>
-        <button class="btn" data-action="replayIntro">▶ 重播开场动画</button>
-      </div>
       <button class="btn primary" data-action="saveSettings">保存设置</button>
     </div></div>
 
@@ -1907,10 +1904,6 @@ document.addEventListener('click', async (e) => {
       }
       case 'saveSettings':
         await saveSettings();
-        break;
-      case 'replayIntro':
-        try { localStorage.removeItem('chaoneng-intro-date'); } catch {}
-        location.reload();
         break;
       case 'toggleMotion': {
         const off = document.documentElement.classList.toggle('no-motion');
