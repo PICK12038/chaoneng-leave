@@ -153,6 +153,12 @@ function toast(msg, kind, action) {
 /* ================================================================== */
 
 async function boot() {
+  // 恢复用户上次的动效偏好（关闭状态）
+  try {
+    if (localStorage.getItem('chaoneng-no-motion') === '1') {
+      document.documentElement.classList.add('no-motion');
+    }
+  } catch {}
   try {
     const data = await api('/api/bootstrap');
     state.revision = data.revision;
@@ -347,8 +353,30 @@ function render() {
     default:
       view.innerHTML = renderWeekShell();
       renderWeekTable();
+      // DOM 已挂载，此时给表格加行入场动画
+      try {
+        const tb = document.querySelector('#tableHost tbody');
+        if (tb && window.Motion) window.Motion.animateRows(tb);
+      } catch {}
   }
   document.body.dataset.view = state.view;
+
+  // ---- 动效层（失败不影响任何功能）----
+  try {
+    if (window.Motion) {
+      // 视图切换淡入
+      const v = $('#view');
+      if (v && state.view !== state.__lastView) {
+        window.Motion.animateView(v);
+        state.__lastView = state.view;
+      }
+      // 顶部统计数字滚动
+      const heroHost = document.querySelector('.hb-stats');
+      if (heroHost) window.Motion.animateStats(heroHost);
+    }
+  } catch (e) {
+    /* 动效出错绝不影响业务 */
+  }
 }
 
 /* ================================================================== */
@@ -465,10 +493,10 @@ function renderWeekShell() {
       <span class="hb-meta" title="${ruleText()} · 覆盖 ${groups} 个班组 · 其余 ${Math.max(0, state.students.length - onLeave)} 人在校">${ruleText()} · 覆盖 ${groups} 个班组 · 其余 ${Math.max(0, state.students.length - onLeave)} 人在校</span>
       <span class="hb-grow"></span>
       <div class="hb-stats">
-        <button class="hs ${state.filter === 'all' ? 'on' : ''}" data-action="filter" data-filter="all" title="全部请假"><b>${total}</b><span>请假</span></button>
-        <button class="hs early ${state.filter === 'early' ? 'on' : ''}" data-action="filter" data-filter="early" title="提前请假"><b>${counts.early}</b><span>提前</span></button>
-        <button class="hs sat ${state.filter === 'sat' ? 'on' : ''}" data-action="filter" data-filter="sat" title="周六"><b>${counts.sat}</b><span>周六</span></button>
-        <button class="hs sun ${state.filter === 'sun' ? 'on' : ''}" data-action="filter" data-filter="sun" title="周日"><b>${counts.sun}</b><span>周日</span></button>
+        <button class="hs ${state.filter === 'all' ? 'on' : ''}" data-action="filter" data-filter="all" title="全部请假"><b data-count="${total}">${total}</b><span>请假</span></button>
+        <button class="hs early ${state.filter === 'early' ? 'on' : ''}" data-action="filter" data-filter="early" title="提前请假"><b data-count="${counts.early}">${counts.early}</b><span>提前</span></button>
+        <button class="hs sat ${state.filter === 'sat' ? 'on' : ''}" data-action="filter" data-filter="sat" title="周六"><b data-count="${counts.sat}">${counts.sat}</b><span>周六</span></button>
+        <button class="hs sun ${state.filter === 'sun' ? 'on' : ''}" data-action="filter" data-filter="sun" title="周日"><b data-count="${counts.sun}">${counts.sun}</b><span>周日</span></button>
       </div>
       <div class="hb-prog" title="假条已发 ${sent} / ${total || 0}，已写 ${written}；已核对 ${done}、未核对 ${Math.max(0, total - done)}">
         <span class="hb-pl">假条 ${sent}/${total || 0}</span>
@@ -641,6 +669,13 @@ function renderWeekTable() {
     <tbody>${rows}</tbody>
   </table>`;
   renderBulk();
+
+  // 行错峰淡入：只在表格真正挂载到页面后执行
+  // （render() 里先 innerHTML 再调 renderWeekTable，此时 host 可能还不在 DOM 中）
+  try {
+    const tb = host.querySelector('tbody');
+    if (tb && window.Motion && document.contains(host)) window.Motion.animateRows(tb);
+  } catch {}
 }
 
 function renderBulk() {
@@ -1325,6 +1360,11 @@ async function refreshShare() {
   } catch {}
 }
 
+/* 当前动效是否被手动关闭 */
+function motionOff() {
+  return document.documentElement.classList.contains('no-motion');
+}
+
 function renderSettings() {
   const s = state.settings;
   const ips = (state.server && state.server.ips) || [];
@@ -1356,6 +1396,12 @@ function renderSettings() {
         <input type="time" id="setSunStart" value="${esc(decodeCutoff(s.cutoff).sunStart)}"></div>
       <div class="field"><label>周日到几点算结束<span class="sub">默认 23:59；调休周想早收工时可改成 18:00</span></label>
         <input type="time" id="setSunEnd" value="${esc(decodeCutoff(s.cutoff).sunEnd)}"></div>
+      <div class="field"><label>界面动效<span class="sub">关掉后所有动画立即停止（系统开了「减少动态效果」时也会自动关）</span></label>
+        <div class="seg-pick">
+          <button type="button" data-action="toggleMotion" class="${motionOff() ? '' : 'on'}">开启</button>
+          <button type="button" data-action="toggleMotion" class="${motionOff() ? 'on' : ''}">关闭</button>
+        </div>
+      </div>
       <button class="btn primary" data-action="saveSettings">保存设置</button>
     </div></div>
 
@@ -1859,6 +1905,13 @@ document.addEventListener('click', async (e) => {
       case 'saveSettings':
         await saveSettings();
         break;
+      case 'toggleMotion': {
+        const off = document.documentElement.classList.toggle('no-motion');
+        try { localStorage.setItem('chaoneng-no-motion', off ? '1' : '0'); } catch {}
+        toast(off ? '动效已关闭' : '动效已开启', 'ok');
+        render();
+        break;
+      }
       case 'weekRule':
         openWeekRule();
         break;
